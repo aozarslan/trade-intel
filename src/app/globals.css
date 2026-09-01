@@ -1,26 +1,68 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+/*
+ * Dense B2B data interface. Neutral slate ground so the data carries the
+ * colour; a single accent used only for interactive affordances and the
+ * primary series in charts.
+ */
+@theme {
+  --color-canvas: oklch(0.985 0.002 250);
+  --color-surface: oklch(1 0 0);
+  --color-surface-muted: oklch(0.972 0.003 250);
+  --color-border: oklch(0.905 0.005 250);
+  --color-border-strong: oklch(0.845 0.008 250);
+  --color-ink: oklch(0.22 0.012 255);
+  --color-ink-muted: oklch(0.505 0.012 255);
+  --color-ink-faint: oklch(0.63 0.01 255);
+  --color-accent: oklch(0.53 0.15 255);
+  --color-accent-soft: oklch(0.955 0.025 255);
+  --color-positive: oklch(0.58 0.13 155);
+  --color-warning: oklch(0.72 0.14 75);
+  --color-danger: oklch(0.58 0.19 27);
+  --color-demo: oklch(0.72 0.15 65);
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  @theme {
+    --color-canvas: oklch(0.185 0.012 258);
+    --color-surface: oklch(0.225 0.014 258);
+    --color-surface-muted: oklch(0.255 0.014 258);
+    --color-border: oklch(0.315 0.014 258);
+    --color-border-strong: oklch(0.395 0.016 258);
+    --color-ink: oklch(0.95 0.004 258);
+    --color-ink-muted: oklch(0.72 0.012 258);
+    --color-ink-faint: oklch(0.6 0.012 258);
+    --color-accent: oklch(0.72 0.13 250);
+    --color-accent-soft: oklch(0.3 0.05 255);
+    --color-positive: oklch(0.72 0.14 155);
+    --color-warning: oklch(0.78 0.14 75);
+    --color-danger: oklch(0.68 0.17 27);
+    --color-demo: oklch(0.78 0.14 65);
   }
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular figures everywhere numbers are compared down a column. */
+.numeric {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+::selection {
+  background: var(--color-accent-soft);
 }
