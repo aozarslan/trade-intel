@@ -15,6 +15,7 @@ import type {
   SupplierRelationship,
   SupplierSearchParams,
   SupplierSearchResult,
+  TradeDataCapability,
   TradeFilters,
   TradeSummary,
 } from "./types";
@@ -67,19 +68,92 @@ export interface TradeDataProvider {
   getProducts(params: ProductSearchParams): Promise<Paged<ProductAggregate>>;
 }
 
-/** Every capability off. Providers spread this and enable what they support. */
+/**
+ * Every capability off. Providers spread this and enable only what they have
+ * implemented AND verified. Starting from "nothing works" means a
+ * half-finished adapter under-promises instead of over-promising.
+ */
 export const NO_CAPABILITIES: ProviderCapabilities = {
-  companyImports: false,
-  companyExports: false,
-  supplierBuyers: false,
-  shipmentLevelRecords: false,
-  quantities: false,
-  declaredValues: false,
-  ports: false,
-  hsCodes: false,
-  taxIdentifiers: false,
-  productDiscovery: false,
+  operations: {
+    companySearch: false,
+    companyLookup: false,
+    importSummary: false,
+    exportSummary: false,
+    supplierInsights: false,
+    buyerInsights: false,
+    shipments: false,
+    productSearch: false,
+    hsCodeSearch: false,
+    companyContacts: false,
+    countryFilters: false,
+  },
+  fields: {
+    quantities: false,
+    declaredValues: false,
+    ports: false,
+    hsCodes: false,
+    taxIdentifiers: false,
+    contactDetails: false,
+    shipmentLevelRecords: false,
+  },
 };
+
+/**
+ * Which capability each interface method requires.
+ *
+ * The contract suite uses this to assert the two-way rule that keeps the
+ * capability model honest:
+ *   capability true  → the method must not throw `not_supported`
+ *   capability false → the method must throw `not_supported`
+ * A provider therefore cannot advertise something it does not implement, nor
+ * silently implement something it has not declared.
+ */
+export const OPERATION_CAPABILITY = {
+  searchCompanies: "companySearch",
+  getCompany: "companyLookup",
+  getCompanyImportSummary: "importSummary",
+  getCompanyExportSummary: "exportSummary",
+  getSuppliers: "supplierInsights",
+  getBuyers: "buyerInsights",
+  searchSuppliers: "supplierInsights",
+  getSupplier: "companyLookup",
+  getSupplierBuyers: "buyerInsights",
+  getShipments: "shipments",
+  getProducts: "productSearch",
+} as const satisfies Record<string, TradeDataCapability>;
+
+export type ProviderOperation = keyof typeof OPERATION_CAPABILITY;
+
+export function supportsOperation(
+  capabilities: ProviderCapabilities,
+  operation: ProviderOperation,
+): boolean {
+  return capabilities.operations[OPERATION_CAPABILITY[operation]];
+}
+
+/**
+ * Declarative provider description, available WITHOUT constructing the
+ * adapter.
+ *
+ * This is what makes health reporting possible for a provider that cannot be
+ * built: an unconfigured Volza has no instance, but diagnostics still needs to
+ * say which credentials it wants and what it would be able to answer.
+ * `create()` is the only part that may throw.
+ */
+export interface ProviderDescriptor {
+  id: string;
+  label: string;
+  isDemo: boolean;
+  /** Credential env var names and whether each is required. Never values. */
+  credentials: { envVar: string; required: boolean; description: string }[];
+  /** Static capability declaration, identical to the instance's. */
+  capabilities: ProviderCapabilities;
+  /** Operator-facing notes, e.g. why a capability is currently off. */
+  notes: string[];
+  /** Official documentation entry point, when one is published. */
+  documentationUrl: string | null;
+  create(): TradeDataProvider;
+}
 
 export const DEFAULT_PAGE_SIZE = 25;
 export const MAX_PAGE_SIZE = 200;

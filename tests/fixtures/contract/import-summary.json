@@ -1,0 +1,20 @@
+{
+  "_comment": "Expected import summary derived from shipments.json. totalDeclaredValue skips the two records with no disclosed value rather than treating them as zero.",
+  "entityId": "fx-buyer-acme",
+  "direction": "import",
+  "shipmentCount": 8,
+  "counterpartyCount": 2,
+  "countryCount": 2,
+  "topCountryId": "cn",
+  "countryShares": [
+    { "countryId": "cn", "shipmentCount": 5, "sharePct": 62.5 },
+    { "countryId": "de", "shipmentCount": 3, "sharePct": 37.5 }
+  ],
+  "firstShipmentDate": "2025-01-15",
+  "lastShipmentDate": "2025-08-02",
+  "totalDeclaredValue": 51000,
+  "currency": "USD",
+  "monthlyTrendPeriods": [
+    "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06", "2025-07", "2025-08"
+  ]
+}

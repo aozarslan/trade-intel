@@ -1,15 +1,21 @@
 import { compareCompanyNames } from "@/lib/normalize/company";
 import { foldToAscii } from "@/lib/normalize/text";
 import {
+  buildBuyerRelationships,
+  buildSupplierRelationships,
   countryShares,
   distinctCount,
-  monthlyTrend,
-  nullableSum,
   productAggregates,
   shipmentDates,
+  summarizeShipments,
 } from "@/lib/trade-data/aggregate";
 import { ProviderError } from "@/lib/trade-data/errors";
-import { paginate, resolvePaging, type TradeDataProvider } from "@/lib/trade-data/provider";
+import {
+  paginate,
+  resolvePaging,
+  type ProviderDescriptor,
+  type TradeDataProvider,
+} from "@/lib/trade-data/provider";
 import type {
   BuyerRelationship,
   Company,
@@ -42,24 +48,44 @@ import { BUYERS, DATASET_META, ENTITIES, findEntity, SHIPMENTS, SUPPLIERS } from
  * use is exercised from day one. `isDemo` is true, which makes the UI render a
  * persistent "DEMO DATA" banner.
  */
+/**
+ * The mock provider answers every operation, so the contract suite exercises
+ * the full interface. `taxIdentifiers` and `companyContacts` are deliberately
+ * off: real customs feeds frequently withhold both, and leaving them off keeps
+ * the "not exposed by this provider" UI path exercised in development.
+ */
+export const MOCK_CAPABILITIES: ProviderCapabilities = {
+  operations: {
+    companySearch: true,
+    companyLookup: true,
+    importSummary: true,
+    exportSummary: true,
+    supplierInsights: true,
+    buyerInsights: true,
+    shipments: true,
+    productSearch: true,
+    hsCodeSearch: true,
+    companyContacts: false,
+    countryFilters: true,
+  },
+  fields: {
+    quantities: true,
+    declaredValues: true,
+    ports: true,
+    hsCodes: true,
+    taxIdentifiers: false,
+    contactDetails: false,
+    shipmentLevelRecords: true,
+  },
+};
+
 export class MockTradeDataProvider implements TradeDataProvider {
   readonly id = "mock";
   readonly label = "Demo dataset (synthetic)";
   readonly isDemo = true;
 
   capabilities(): ProviderCapabilities {
-    return {
-      companyImports: true,
-      companyExports: true,
-      supplierBuyers: true,
-      shipmentLevelRecords: true,
-      quantities: true,
-      declaredValues: true,
-      ports: true,
-      hsCodes: true,
-      taxIdentifiers: false,
-      productDiscovery: true,
-    };
+    return MOCK_CAPABILITIES;
   }
 
   async coverage(): Promise<CoverageInfo> {
@@ -167,27 +193,7 @@ export class MockTradeDataProvider implements TradeDataProvider {
     if (!entity) return null;
 
     const shipments = applyFilters(shipmentsFor(entityId, direction), filters);
-    const side = direction === "import" ? "origin" : "destination";
-    const shares = countryShares(shipments, side);
-
-    return {
-      entityId,
-      direction,
-      shipmentCount: shipments.length,
-      counterpartyCount: distinctCount(shipments, (shipment) =>
-        direction === "import" ? shipment.supplier.id : shipment.buyer.id,
-      ),
-      countryCount: shares.length,
-      topCountry: shares[0] ?? null,
-      countryShares: shares,
-      topProducts: productAggregates(shipments).slice(0, 10),
-      firstShipmentDate: shipmentDates.min(shipments.map((s) => s.shipmentDate)),
-      lastShipmentDate: shipmentDates.max(shipments.map((s) => s.shipmentDate)),
-      totalDeclaredValue: nullableSum(shipments.map((s) => s.declaredValue)),
-      currency: shipments.find((s) => s.currency)?.currency ?? null,
-      monthlyTrend: monthlyTrend(shipments),
-      coverage: await this.coverage(),
-    };
+    return summarizeShipments(entityId, direction, shipments, await this.coverage());
   }
 
   /* ---------------------------------------------------------------- */
@@ -199,30 +205,17 @@ export class MockTradeDataProvider implements TradeDataProvider {
     filters?: TradeFilters & PageParams,
   ): Promise<Paged<SupplierRelationship>> {
     const shipments = applyFilters(shipmentsFor(companyId, "import"), filters);
-    const total = shipments.length;
-    const grouped = groupBy(shipments, (shipment) => shipment.supplier.id);
+    let rows = buildSupplierRelationships(shipments, findEntity);
 
-    const rows: SupplierRelationship[] = [];
-    for (const [supplierId, group] of grouped) {
-      const supplier = findEntity(supplierId);
-      if (!supplier) continue;
-      if (filters?.countryIds?.length && !filters.countryIds.includes(supplier.country.id)) continue;
-      if (filters?.minShipments && group.length < filters.minShipments) continue;
-
-      rows.push({
-        supplier,
-        shipmentCount: group.length,
-        sharePct: total === 0 ? 0 : Math.round((group.length / total) * 10000) / 100,
-        firstShipmentDate: shipmentDates.min(group.map((s) => s.shipmentDate)),
-        lastShipmentDate: shipmentDates.max(group.map((s) => s.shipmentDate)),
-        ...quantityRollup(group),
-        totalDeclaredValue: nullableSum(group.map((s) => s.declaredValue)),
-        currency: group.find((s) => s.currency)?.currency ?? null,
-        products: productAggregates(group),
-      });
+    if (filters?.countryIds?.length) {
+      const wanted = new Set(filters.countryIds);
+      rows = rows.filter((row) => wanted.has(row.supplier.country.id));
+    }
+    if (filters?.minShipments) {
+      const min = filters.minShipments;
+      rows = rows.filter((row) => row.shipmentCount >= min);
     }
 
-    rows.sort((a, b) => b.shipmentCount - a.shipmentCount);
     return paginate(rows, filters ?? {});
   }
 
@@ -231,7 +224,7 @@ export class MockTradeDataProvider implements TradeDataProvider {
     filters?: TradeFilters & PageParams,
   ): Promise<Paged<BuyerRelationship>> {
     const shipments = applyFilters(shipmentsFor(companyId, "export"), filters);
-    return paginate(buildBuyerRows(shipments, filters), filters ?? {});
+    return paginate(filterBuyerRows(buildBuyerRelationships(shipments, findEntity), filters), filters ?? {});
   }
 
   async searchSuppliers(params: SupplierSearchParams): Promise<Paged<SupplierSearchResult>> {
@@ -289,7 +282,7 @@ export class MockTradeDataProvider implements TradeDataProvider {
     filters?: TradeFilters & PageParams,
   ): Promise<Paged<BuyerRelationship>> {
     const shipments = applyFilters(shipmentsFor(supplierId, "export"), filters);
-    return paginate(buildBuyerRows(shipments, filters), filters ?? {});
+    return paginate(filterBuyerRows(buildBuyerRelationships(shipments, findEntity), filters), filters ?? {});
   }
 
   /* ---------------------------------------------------------------- */
@@ -366,49 +359,20 @@ function shipmentsFor(entityId: string, direction: TradeDirection): Shipment[] {
   return index.get(entityId) ?? [];
 }
 
-function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
-  const map = new Map<string, T[]>();
-  for (const item of items) {
-    const k = key(item);
-    const list = map.get(k);
-    if (list) list.push(item);
-    else map.set(k, [item]);
+function filterBuyerRows(
+  rows: BuyerRelationship[],
+  filters?: TradeFilters,
+): BuyerRelationship[] {
+  let out = rows;
+  if (filters?.countryIds?.length) {
+    const wanted = new Set(filters.countryIds);
+    out = out.filter((row) => wanted.has(row.buyer.country.id));
   }
-  return map;
-}
-
-/** Totals only when the group reports a single unit — see aggregate.ts. */
-function quantityRollup(shipments: Shipment[]): { totalQuantity: number | null; quantityUnit: string | null } {
-  const units = new Set(shipments.map((s) => s.quantityUnit).filter(Boolean) as string[]);
-  if (units.size !== 1) return { totalQuantity: null, quantityUnit: null };
-  return {
-    totalQuantity: nullableSum(shipments.map((s) => s.quantity)),
-    quantityUnit: [...units][0],
-  };
-}
-
-function buildBuyerRows(shipments: Shipment[], filters?: TradeFilters): BuyerRelationship[] {
-  const total = shipments.length;
-  const rows: BuyerRelationship[] = [];
-
-  for (const [buyerId, group] of groupBy(shipments, (s) => s.buyer.id)) {
-    const buyer = findEntity(buyerId);
-    if (!buyer) continue;
-    if (filters?.countryIds?.length && !filters.countryIds.includes(buyer.country.id)) continue;
-    if (filters?.minShipments && group.length < filters.minShipments) continue;
-
-    rows.push({
-      buyer,
-      shipmentCount: group.length,
-      sharePct: total === 0 ? 0 : Math.round((group.length / total) * 10000) / 100,
-      firstShipmentDate: shipmentDates.min(group.map((s) => s.shipmentDate)),
-      lastShipmentDate: shipmentDates.max(group.map((s) => s.shipmentDate)),
-      ...quantityRollup(group),
-      products: productAggregates(group),
-    });
+  if (filters?.minShipments) {
+    const min = filters.minShipments;
+    out = out.filter((row) => row.shipmentCount >= min);
   }
-
-  return rows.sort((a, b) => b.shipmentCount - a.shipmentCount);
+  return out;
 }
 
 function applyFilters(shipments: Shipment[], filters?: TradeFilters): Shipment[] {
@@ -545,3 +509,21 @@ export function assertMockAvailable(): void {
 
 const paging = resolvePaging;
 export { paging as resolveMockPaging };
+
+/**
+ * Declarative description. The mock provider needs no credentials, which is
+ * what makes the whole application runnable with no accounts and no keys.
+ */
+export const mockProviderDescriptor: ProviderDescriptor = {
+  id: "mock",
+  label: "Demo dataset (synthetic)",
+  isDemo: true,
+  credentials: [],
+  capabilities: MOCK_CAPABILITIES,
+  notes: [
+    "Synthetic dataset. Every company, supplier, quantity and value is invented.",
+    "Tax identifiers and contact details are intentionally not exposed, to keep the unsupported-field UI path exercised.",
+  ],
+  documentationUrl: null,
+  create: () => new MockTradeDataProvider(),
+};

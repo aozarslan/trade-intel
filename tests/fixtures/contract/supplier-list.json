@@ -1,0 +1,31 @@
+{
+  "_comment": "Expected company→supplier edges derived from shipments.json. Hand-computed, so this file is an independent specification of the aggregation rules rather than a snapshot of the code's own output. Note beta: PCS and SET together must yield a null total, because summing mixed units produces a meaningless number.",
+  "companyId": "fx-buyer-acme",
+  "totalShipments": 8,
+  "suppliers": [
+    {
+      "supplierId": "fx-supplier-alpha",
+      "shipmentCount": 5,
+      "sharePct": 62.5,
+      "firstShipmentDate": "2025-01-15",
+      "lastShipmentDate": "2025-07-14",
+      "totalQuantity": 2550,
+      "quantityUnit": "PCS",
+      "totalDeclaredValue": 32000,
+      "currency": "USD",
+      "productLabels": ["Brake Chamber", "Brake Pad", "Aseptic Bag"]
+    },
+    {
+      "supplierId": "fx-supplier-beta",
+      "shipmentCount": 3,
+      "sharePct": 37.5,
+      "firstShipmentDate": "2025-04-10",
+      "lastShipmentDate": "2025-08-02",
+      "totalQuantity": null,
+      "quantityUnit": null,
+      "totalDeclaredValue": 19000,
+      "currency": "USD",
+      "productLabels": ["Brake Disc", "Miscellaneous consignment as per invoice"]
+    }
+  ]
+}

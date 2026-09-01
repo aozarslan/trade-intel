@@ -1,0 +1,15 @@
+{
+  "_comment": "Expected company search row for the fixture buyer. Counts are derived from shipments.json, never asserted against any real company's trade activity.",
+  "results": [
+    {
+      "companyId": "fx-buyer-acme",
+      "legalName": "Acme Importers Anonim Şirketi",
+      "countryId": "tr",
+      "importShipmentCount": 8,
+      "exportShipmentCount": 0,
+      "supplierCount": 2,
+      "topSourceCountryId": "cn",
+      "lastShipmentDate": "2025-08-02"
+    }
+  ]
+}

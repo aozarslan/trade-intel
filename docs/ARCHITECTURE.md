@@ -40,6 +40,17 @@ provider can actually answer, so the UI can say *"Trade data provider does not
 expose supplier-level records for this market"* instead of rendering an empty
 table that reads as "no suppliers exist".
 
+That declaration is enforced rather than trusted. The contract suite asserts
+both directions — a declared capability must work, and an undeclared one must
+throw `not_supported` — so an adapter cannot over-promise, and cannot quietly
+return data for something it never declared.
+
+Providers are also described **declaratively**, via `ProviderDescriptor`, which
+carries identity, credential requirements and capabilities without
+constructing anything. That is what lets diagnostics report on a provider whose
+API key is missing: there is no instance, but there is still a truthful answer
+to "what would this need, and what could it do?"
+
 ## Data flow
 
 ```
@@ -87,6 +98,35 @@ Two structural details matter:
    the page's error state inside a working shell rather than a stack trace.
 
 Failures are never cached — a transient outage must not stick for the TTL.
+
+## Health and auditability
+
+`getProviderStatus(id)` reports configuration, credential presence,
+capabilities, coverage, reachability and recent activity for any registered
+provider — including one that cannot be constructed. Two properties matter:
+
+- **It never spends a request.** Reachability is derived from the observed
+  request log, not from a probe call. A diagnostics page that quietly burned
+  API credits on every render would be its own bug.
+- **It cannot leak a secret.** Credentials are reported by environment variable
+  *name* plus a present/absent flag; no field on `ProviderStatus` can hold a
+  value.
+
+Every provider call is written to the request log with operation, timestamp,
+duration, success, HTTP status, records returned, cache-hit flag and error
+code. The log records the domain operation name, never a URL, because a URL
+can carry a credential as a query parameter — and it stores the *mapped* error
+copy, never raw provider output, which can echo a submitted key back.
+
+The HTTP status reaches the log through an `AsyncLocalStorage` context opened
+by the caching wrapper: the wrapper knows the operation and timing, only the
+fetch layer knows the status, and a module-level variable would misattribute
+one request's status to another when a page issues several with `Promise.all`.
+
+Raw response capture (`TRADE_PROVIDER_DEBUG=true`) is a separate, opt-in,
+bounded in-memory buffer for adapter development. Request headers are never
+captured; bodies are redacted. The normalized domain model remains the only
+thing the UI reads.
 
 ## API cost control
 

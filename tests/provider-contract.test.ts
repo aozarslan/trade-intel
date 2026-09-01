@@ -5,7 +5,12 @@ import { paginate, resolvePaging } from "@/lib/trade-data/provider";
 import { MockTradeDataProvider } from "@/lib/trade-data/providers/mock";
 import { SHIPMENTS } from "@/lib/trade-data/providers/mock/dataset";
 import { UnmappedTradeDataProvider } from "@/lib/trade-data/providers/base-adapter";
-import { setUsageSink, usageTotals, type ProviderUsageEvent, type UsageSink } from "@/lib/trade-data/usage";
+import {
+  setRequestLogSink,
+  usageTotals,
+  type ProviderRequestLogEntry,
+  type RequestLogSink,
+} from "@/lib/trade-data/usage";
 import type { CoverageInfo } from "@/lib/trade-data/types";
 
 const provider = new MockTradeDataProvider();
@@ -223,22 +228,29 @@ describe("unmapped adapter behaviour", () => {
 
   it("reports no capabilities until an operation is actually mapped", () => {
     const capabilities = new StubAdapter().capabilities();
-    expect(Object.values(capabilities).every((value) => value === false)).toBe(true);
+    const flags = [
+      ...Object.values(capabilities.operations),
+      ...Object.values(capabilities.fields),
+    ];
+    expect(flags.every((value) => value === false)).toBe(true);
   });
 });
 
 describe("caching and cost control", () => {
-  let events: ProviderUsageEvent[];
+  let events: ProviderRequestLogEntry[];
 
   beforeEach(() => {
     events = [];
-    const sink: UsageSink = {
-      record: (event) => {
-        events.push(event);
+    const sink: RequestLogSink = {
+      record: (entry) => {
+        events.push(entry);
       },
       snapshot: () => events,
+      clear: () => {
+        events = [];
+      },
     };
-    setUsageSink(sink);
+    setRequestLogSink(sink);
   });
 
   it("serves a repeated identical call from cache without a second upstream request", async () => {

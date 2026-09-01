@@ -2,11 +2,17 @@
 
 ## Current status
 
-| Provider | Credentials | Transport | Error mapping | Response mapping |
-| --- | --- | --- | --- | --- |
-| `mock` | n/a | n/a | n/a | ✅ complete |
-| `volza` | ✅ | ✅ | ✅ | ❌ not implemented |
-| `tradeatlas` | ✅ | ✅ | ✅ | ❌ not implemented |
+| Provider | Credentials | Transport | Error mapping | Response mapping | Contract suite |
+| --- | --- | --- | --- | --- | --- |
+| `mock` | n/a | n/a | n/a | ✅ complete | ✅ passes fully |
+| `volza` | ✅ | ✅ | ✅ | ❌ not implemented | ✅ passes as unsupported |
+| `tradeatlas` | ✅ | ❌ no documented contract | ✅ | ❌ not implemented | ✅ passes as unsupported |
+
+All three run the **same** suite (`tests/contract/run-provider-contract.ts`).
+The unmapped adapters pass by being honestly unsupported: every capability is
+false, so the suite requires every operation to reject with `not_supported`.
+Flip one capability flag and the suite immediately starts enforcing the full
+data contract for that operation — no test changes needed.
 
 The commercial adapters are honest skeletons. Auth headers, timeouts, HTTP
 status → `ProviderError` mapping and usage accounting are real and shared. The
@@ -27,7 +33,23 @@ src/lib/trade-data/providers/<name>/index.ts
 
 Extend `UnmappedTradeDataProvider` — every operation starts as
 `not_supported`, so a half-finished adapter fails loudly instead of returning
-guesses.
+guesses. Also export a `ProviderDescriptor`, which is what makes the provider
+reportable in diagnostics **before** it can be constructed:
+
+```ts
+export const myProviderDescriptor: ProviderDescriptor = {
+  id: "myprovider",
+  label: "My Provider",
+  isDemo: false,
+  credentials: [
+    { envVar: "MYPROVIDER_API_KEY", required: true, description: "..." },
+  ],
+  capabilities: MY_CAPABILITIES,   // start from NO_CAPABILITIES
+  notes: ["Response mapping not implemented yet."],
+  documentationUrl: "https://…",
+  create: () => MyProvider.fromEnv(),
+};
+```
 
 ```ts
 import "server-only";
@@ -76,10 +98,33 @@ For each method, in this order:
      never let a rule's indicative HS code override a source HS code.
    - Company names go through `normalizeCompanyName()` for `normalizedName`.
      The provider's own name stays in `legalName`, untouched.
-4. **Override the method** on your adapter.
-5. **Flip the matching flag** in `capabilities()` — and only then.
-6. **Add a fixture test** asserting the mapping.
+4. **Override the method** on your adapter. Map the payload to `Shipment[]`
+   and reuse the shared aggregation in `lib/trade-data/aggregate.ts`
+   (`buildSupplierRelationships`, `buildBuyerRelationships`,
+   `summarizeShipments`, `productAggregates`, `dedupeShipments`) rather than
+   reimplementing logic the contract tests already pin down.
+5. **Flip the matching flag** in `capabilities()` — and only then. The contract
+   suite will start enforcing the full data contract for that operation on the
+   next run.
+6. **Add a fixture test** asserting the mapping, and validate your output
+   against the Zod schemas in `lib/trade-data/schema.ts`. Parsing your own
+   mapping output turns a silent field-name mistake into a `bad_response`
+   error instead of a wrong number on a page.
 7. **Run the harness:** `TRADE_DATA_PROVIDER=<name> npm run validate:provider -- "<company>"`.
+
+### Seeing the real payloads
+
+Mapping requires seeing actual responses. Enable capture in development:
+
+```bash
+TRADE_PROVIDER_DEBUG=true
+```
+
+Redacted response bodies then appear at `/settings/diagnostics`. Request
+headers are never captured, so an `Authorization` header cannot be recorded
+even by accident; bodies pass through a redactor that strips credential-shaped
+keys and masks bearer-token patterns. Off by default, and the diagnostics page
+warns loudly if it is left on in a production build.
 
 ## Paging and cost
 

@@ -42,9 +42,19 @@ export abstract class UnmappedTradeDataProvider implements TradeDataProvider {
   abstract coverage(): Promise<CoverageInfo>;
 
   /** Async callers get a rejected promise, not a synchronous throw. */
+  /**
+   * Why this exists: an unmapped operation must fail loudly. Returning an
+   * empty page instead would be indistinguishable, in the UI, from "this
+   * company genuinely has no suppliers" — which is exactly the kind of
+   * fabricated conclusion this codebase refuses to produce.
+   */
   protected unsupported(operation: string): never {
-    throw ProviderError.notSupported(this.id, operation);
+    throw ProviderError.notSupported(this.id, operation, this.unsupportedReason);
   }
+
+  /** Overridable explanation shown alongside the not_supported error. */
+  protected readonly unsupportedReason: string =
+    "response mapping is not implemented yet (see docs/PROVIDER_INTEGRATION.md)";
 
   async searchCompanies(_params: CompanySearchParams): Promise<Paged<CompanySearchResult>> {
     return this.unsupported("searchCompanies");

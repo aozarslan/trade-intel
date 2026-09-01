@@ -78,18 +78,64 @@ Switching data sources is an environment change. No application code changes.
 ```bash
 TRADE_DATA_PROVIDER=mock        # synthetic, no credentials
 TRADE_DATA_PROVIDER=volza       # needs VOLZA_API_KEY
-TRADE_DATA_PROVIDER=tradeatlas  # needs TRADEATLAS_API_KEY + TRADEATLAS_API_SECRET
+TRADE_DATA_PROVIDER=tradeatlas  # needs TRADEATLAS_API_KEY
 ```
 
 API keys are read server-side only and never reach the browser. See
 [docs/PROVIDER_INTEGRATION.md](docs/PROVIDER_INTEGRATION.md) for the checklist
-to add or complete an adapter.
+to add or complete an adapter, and
+[docs/PROVIDER_COMPARISON.md](docs/PROVIDER_COMPARISON.md) for what each
+provider does and does not document.
 
-> **Status:** the Volza and TradeAtlas adapters have credentials, transport and
-> error mapping wired, but their per-endpoint response mapping is deliberately
-> not implemented — that requires real payloads to verify against. Until an
-> operation is mapped it fails with `not_supported` and the UI says so, rather
-> than returning a plausible guess.
+> **Status: real-provider ready, not integrated.** The Volza and TradeAtlas
+> adapters have credentials, transport, error mapping, capability declarations
+> and health reporting wired, and both pass the same contract suite the mock
+> provider passes. Their per-endpoint response mapping is deliberately **not**
+> implemented: Volza's field names need confirming against a real payload, and
+> TradeAtlas publishes no API contract at all. Until an operation is mapped it
+> fails with `not_supported` and the UI says so, rather than returning a
+> plausible guess.
+
+## Provider diagnostics
+
+`/settings/diagnostics` shows, for every registered provider: whether it is
+configured, which credentials are present (by environment variable **name** —
+never a value), what it can answer, its recent request history, and any last
+error.
+
+Building that page makes no billed call: reachability is derived from the
+observed request log, not from a probe.
+
+While mapping an adapter, set `TRADE_PROVIDER_DEBUG=true` to keep the last
+redacted provider payloads in memory and view them on the same page. Request
+headers are never captured, so an `Authorization` header cannot be recorded.
+Off by default.
+
+## Provider contract tests
+
+Every provider runs one shared suite —
+[`tests/contract/run-provider-contract.ts`](tests/contract/run-provider-contract.ts):
+
+```bash
+npm run test -- tests/contract
+```
+
+It enforces a two-way rule that keeps capability declarations honest:
+
+| Declared capability | Required behaviour |
+| --- | --- |
+| `true` | the operation works, and its output matches the domain schema |
+| `false` | the operation **must** throw `not_supported` |
+
+The unmapped Volza and TradeAtlas adapters pass today by being honestly
+unsupported. Flipping one capability flag makes the suite immediately enforce
+the full data contract for that operation, with no test changes.
+
+Alongside it, [`tests/fixtures/contract/`](tests/fixtures/contract) holds
+hand-computed aggregation fixtures — company search, company lookup, import
+summary, supplier list, shipments, product grouping — that are independent of
+any provider and of any real company. They are the shape a real mapping must
+produce.
 
 ## Connect Supabase (optional)
 
@@ -179,6 +225,8 @@ relationship graph, which is the product's core asset.
 | [DATA_MODEL.md](docs/DATA_MODEL.md) | Schema, why one entity table, nullability, RLS |
 | [PROVIDER_INTEGRATION.md](docs/PROVIDER_INTEGRATION.md) | Adding or completing an adapter |
 | [API.md](docs/API.md) | The `TradeDataProvider` contract, method by method |
+| [PROVIDER_COMPARISON.md](docs/PROVIDER_COMPARISON.md) | Volza vs TradeAtlas, documented facts only |
+| [KOLAS_MOTOR_TEST_PLAN.md](docs/KOLAS_MOTOR_TEST_PLAN.md) | Live-integration acceptance test |
 | [ROADMAP.md](docs/ROADMAP.md) | Phases, what is done, what is not |
 
 ## Stack

@@ -1,4 +1,6 @@
-import { getUsageSink, type ProviderUsageEvent } from "./usage";
+import { runInProviderCallContext } from "./context";
+import { describeProviderError, isProviderError } from "./errors";
+import { recordProviderRequest, type ProviderRequestLogEntry } from "./usage";
 import type { TradeDataProvider } from "./provider";
 import type {
   BuyerRelationship,
@@ -142,41 +144,64 @@ export class CachingTradeDataProvider implements TradeDataProvider {
     }
   }
 
-  private async run<T>(endpoint: string, args: unknown[], call: () => Promise<T>): Promise<T> {
-    const key = `${endpoint}:${stableStringify(args)}`;
-    const startedAt = new Date().toISOString();
+  private async run<T>(operation: string, args: unknown[], call: () => Promise<T>): Promise<T> {
+    const key = `${operation}:${stableStringify(args)}`;
+    const startedAtMs = Date.now();
+    const startedAt = new Date(startedAtMs).toISOString();
 
     const cached = this.cache.get(key);
     if (cached && cached.expiresAt > Date.now()) {
-      this.report(endpoint, { cacheHit: true, records: countRecords(cached.value), startedAt, status: "ok" });
+      this.report({
+        operation,
+        cacheHit: true,
+        records: countRecords(cached.value),
+        startedAt,
+        startedAtMs,
+        statusCode: null,
+      });
       return cached.value as T;
     }
 
     // Deduplicate concurrent identical calls onto one upstream request.
     const pending = this.inFlight.get(key);
     if (pending) {
-      this.report(endpoint, { cacheHit: true, records: 0, startedAt, status: "ok" });
+      this.report({
+        operation,
+        cacheHit: true,
+        records: 0,
+        startedAt,
+        startedAtMs,
+        statusCode: null,
+      });
       return pending as Promise<T>;
     }
 
-    const promise = call()
+    // The context lets the transport layer report its HTTP status back up
+    // without threading it through every adapter signature.
+    const context = { provider: this.id, operation, statusCode: null as number | null };
+
+    const promise = runInProviderCallContext(context, call)
       .then((value) => {
         this.set(key, value);
-        this.report(endpoint, {
+        this.report({
+          operation,
           cacheHit: false,
           records: countRecords(value),
           startedAt,
-          status: "ok",
+          startedAtMs,
+          statusCode: context.statusCode,
         });
         return value;
       })
       .catch((error: unknown) => {
-        this.report(endpoint, {
+        this.report({
+          operation,
           cacheHit: false,
           records: 0,
           startedAt,
-          status: "error",
-          errorCode: error instanceof Error ? error.name : "unknown",
+          startedAtMs,
+          statusCode: isProviderError(error) ? (error.httpStatus ?? context.statusCode) : context.statusCode,
+          error,
         });
         // Failures are never cached — a transient outage must not stick.
         throw error;
@@ -197,31 +222,37 @@ export class CachingTradeDataProvider implements TradeDataProvider {
     this.cache.set(key, { value, expiresAt: Date.now() + this.ttlMs });
   }
 
-  private report(
-    endpoint: string,
-    info: {
-      cacheHit: boolean;
-      records: number;
-      startedAt: string;
-      status: "ok" | "error";
-      errorCode?: string;
-    },
-  ): void {
-    const event: ProviderUsageEvent = {
+  private report(info: {
+    operation: string;
+    cacheHit: boolean;
+    records: number;
+    startedAt: string;
+    startedAtMs: number;
+    statusCode: number | null;
+    error?: unknown;
+  }): void {
+    const failed = info.error !== undefined;
+    // Only the typed code and mapped copy are logged. Raw provider error text
+    // can echo a submitted credential back, so it never reaches the log.
+    const described = failed ? describeProviderError(info.error) : null;
+
+    const entry: ProviderRequestLogEntry = {
       provider: this.id,
-      endpoint,
+      operation: info.operation,
+      timestamp: info.startedAt,
+      durationMs: Date.now() - info.startedAtMs,
+      success: !failed,
+      statusCode: info.statusCode,
+      recordsReturned: info.records,
+      cacheHit: info.cacheHit,
+      errorCode: described?.code ?? null,
+      errorMessage: described?.title ?? null,
       // A cache hit costs no upstream request; that is the whole point.
-      requestCount: info.cacheHit ? 0 : 1,
-      recordCount: info.records,
+      billableRequests: info.cacheHit ? 0 : 1,
       costEstimate:
         info.cacheHit || this.costPerRecord === null ? null : this.costPerRecord * info.records,
-      cacheHit: info.cacheHit,
-      startedAt: info.startedAt,
-      completedAt: new Date().toISOString(),
-      status: info.status,
-      errorCode: info.errorCode ?? null,
     };
-    void getUsageSink().record(event);
+    recordProviderRequest(entry);
   }
 }
 

@@ -75,12 +75,79 @@ Drives the data-source footer on every page and the demo banner:
 ### `ProviderCapabilities`
 ```ts
 {
-  companyImports, companyExports, supplierBuyers, shipmentLevelRecords,
-  quantities, declaredValues, ports, hsCodes, taxIdentifiers, productDiscovery
+  operations: {
+    companySearch, companyLookup, importSummary, exportSummary,
+    supplierInsights, buyerInsights, shipments, productSearch,
+    hsCodeSearch, companyContacts, countryFilters
+  },
+  fields: {
+    quantities, declaredValues, ports, hsCodes,
+    taxIdentifiers, contactDetails, shipmentLevelRecords
+  }
 }
 ```
-All booleans. Pages read these to distinguish *"this provider cannot answer
-that"* from *"there is nothing to show"* — two very different empty states.
+
+Operations and fields are split deliberately. A provider can support
+`shipments` while never disclosing declared values; without the split, "this
+shipment had no value recorded" and "this provider never discloses values"
+would collapse into the same unexplained N/A.
+
+The contract suite enforces a two-way rule that keeps the declaration honest:
+
+| Capability | Required behaviour |
+| --- | --- |
+| `true` | the method must not throw `not_supported` |
+| `false` | the method **must** throw `not_supported` |
+
+So a provider can neither advertise something it has not implemented, nor
+quietly return data for an operation it has not declared. `OPERATION_CAPABILITY`
+maps each interface method to its governing flag, and `supportsOperation()`
+is the check pages and tests use.
+
+### `ProviderStatus`
+
+Returned by `getProviderStatus(id)` and `getAllProviderStatuses()` from the
+registry — **not** from the provider instance, because status must be
+reportable for a provider that cannot be constructed at all.
+
+```ts
+{
+  id, label, isDemo,
+  configured: boolean,
+  credentials: { envVar, required, present, description }[],
+  capabilities: ProviderCapabilities,
+  coverage: CoverageInfo | null,
+  reachability: "unknown" | "ok" | "failing" | "not_configured",
+  lastSuccessAt, lastErrorAt,
+  lastError: { code, message } | null,
+  requestCount, cacheHitCount,
+  notes: string[]
+}
+```
+
+Credentials are reported by environment variable **name** with a present/absent
+flag. The value is never read into the object, so a status payload cannot leak
+a key even if it were serialized to the client by mistake. Building a status
+makes no billed call: reachability is derived from observed traffic, never from
+a probe.
+
+### `ProviderRequestLogEntry`
+
+Every provider call is logged:
+
+```ts
+{
+  provider, operation, timestamp, durationMs, success,
+  statusCode, recordsReturned, cacheHit, errorCode, errorMessage,
+  billableRequests, costEstimate
+}
+```
+
+`operation` is the domain method name, never a URL — a URL can carry a
+credential as a query parameter. `errorMessage` is the mapped copy from
+`describeProviderError`, never raw provider output, which can echo a submitted
+credential back. There is no field on this type that could hold a key, a
+header or a payload.
 
 ## Errors
 

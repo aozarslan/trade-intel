@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { formatCount, formatDateTime } from "@/lib/format";
 import { attempt } from "@/lib/attempt";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -13,6 +14,7 @@ import {
   Table,
   Td,
   Th,
+  Value,
 } from "@/components/ui/primitives";
 
 export const metadata = { title: "Settings" };
@@ -53,6 +55,14 @@ export default async function SettingsPage() {
         eyebrow="Configuration"
         title="Settings"
         description="Runtime configuration and provider usage. API keys are read server-side only and are never sent to the browser."
+        action={
+          <Link
+            href="/settings/diagnostics"
+            className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted"
+          >
+            Provider diagnostics
+          </Link>
+        }
       />
 
       <Card className="mb-4">
@@ -91,16 +101,21 @@ export default async function SettingsPage() {
       <Card className="mb-4">
         <CardHeader
           title="Provider capabilities"
-          description="What the active provider can answer. Unsupported operations render an explicit empty state rather than a fabricated result."
+          description="What the active provider can answer, and which fields it discloses. Unsupported operations render an explicit empty state rather than a fabricated result."
+          action={
+            <Link href="/settings/diagnostics" className="text-xs font-medium text-accent hover:underline">
+              All providers
+            </Link>
+          }
         />
-        <ul className="grid gap-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
-          {Object.entries(capabilities).map(([key, enabled]) => (
-            <li key={key} className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5">
-              <span className="font-mono text-[11px] text-ink-muted">{key}</span>
-              {enabled ? <Badge tone="positive">yes</Badge> : <Badge>no</Badge>}
-            </li>
-          ))}
-        </ul>
+        <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+          Operations
+        </h3>
+        <CapabilityList entries={Object.entries(capabilities.operations)} />
+        <h3 className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+          Field availability
+        </h3>
+        <CapabilityList entries={Object.entries(capabilities.fields)} />
       </Card>
 
       <Card>
@@ -122,6 +137,7 @@ export default async function SettingsPage() {
                 <Th align="right">Records</Th>
                 <Th align="right">Cache hits</Th>
                 <Th align="right">Errors</Th>
+                <Th align="right">Avg duration</Th>
                 <Th align="right">Estimated cost</Th>
               </tr>
             </thead>
@@ -142,7 +158,12 @@ export default async function SettingsPage() {
                     {formatCount(row.errors)}
                   </Td>
                   <Td align="right" numeric>
-                    {row.costEstimate === null ? "N/A" : formatCount(row.costEstimate)}
+                    <Value>
+                      {row.averageDurationMs === null ? "N/A" : `${row.averageDurationMs} ms`}
+                    </Value>
+                  </Td>
+                  <Td align="right" numeric>
+                    <Value>{row.costEstimate === null ? "N/A" : formatCount(row.costEstimate)}</Value>
                   </Td>
                 </tr>
               ))}
@@ -153,6 +174,22 @@ export default async function SettingsPage() {
 
       <DataSourceFooter coverage={coverage} />
     </div>
+  );
+}
+
+function CapabilityList({ entries }: { entries: [string, boolean][] }) {
+  return (
+    <ul className="grid gap-1.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
+      {entries.map(([key, enabled]) => (
+        <li
+          key={key}
+          className="flex items-center justify-between gap-2 rounded border border-border px-2.5 py-1.5"
+        >
+          <span className="font-mono text-[11px] text-ink-muted">{key}</span>
+          {enabled ? <Badge tone="positive">yes</Badge> : <Badge>no</Badge>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

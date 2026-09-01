@@ -1,0 +1,46 @@
+{
+  "_comment": "Normalized entities the shipments fixture refers to. `normalizedName` is the identity core produced by normalizeCompanyName() and is asserted, not copied, by the fixture test.",
+  "companies": [
+    {
+      "id": "fx-buyer-acme",
+      "legalName": "Acme Importers Anonim Şirketi",
+      "normalizedName": "acme importers",
+      "country": { "id": "tr", "iso2": "TR", "iso3": "TUR", "name": "Türkiye" },
+      "city": "Bursa",
+      "address": null,
+      "taxIdentifier": null,
+      "website": null,
+      "industry": "Automotive Spare Parts",
+      "aliases": ["ACME IMPORTERS A.S.", "Acme Importers"],
+      "provenance": { "source": "fixture", "sourceId": "fx-buyer-acme", "lastSyncedAt": "2026-01-01T00:00:00.000Z" }
+    }
+  ],
+  "suppliers": [
+    {
+      "id": "fx-supplier-alpha",
+      "legalName": "Alpha Supply Co., Ltd.",
+      "normalizedName": "alpha supply",
+      "country": { "id": "cn", "iso2": "CN", "iso3": "CHN", "name": "China" },
+      "city": "Ningbo",
+      "address": null,
+      "taxIdentifier": null,
+      "website": null,
+      "industry": "Automotive Spare Parts",
+      "aliases": ["ALPHA SUPPLY CO LTD"],
+      "provenance": { "source": "fixture", "sourceId": "fx-supplier-alpha", "lastSyncedAt": "2026-01-01T00:00:00.000Z" }
+    },
+    {
+      "id": "fx-supplier-beta",
+      "legalName": "Beta Werke GmbH",
+      "normalizedName": "beta werke",
+      "country": { "id": "de", "iso2": "DE", "iso3": "DEU", "name": "Germany" },
+      "city": "Bremen",
+      "address": null,
+      "taxIdentifier": null,
+      "website": null,
+      "industry": "Automotive Spare Parts",
+      "aliases": [],
+      "provenance": { "source": "fixture", "sourceId": "fx-supplier-beta", "lastSyncedAt": "2026-01-01T00:00:00.000Z" }
+    }
+  ]
+}

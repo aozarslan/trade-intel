@@ -76,7 +76,7 @@ export default async function SupplierPage({
   const supplier = found.data;
   if (!supplier) notFound();
 
-  if (!capabilities.supplierBuyers) {
+  if (!capabilities.operations.buyerInsights) {
     // Some providers expose no buyer-side records for a given market. Say so
     // rather than rendering an empty table that reads as "no buyers exist".
     const coverage = await provider.coverage();

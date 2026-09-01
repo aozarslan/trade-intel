@@ -1,0 +1,60 @@
+{
+  "_comment": "Expected product groups derived from shipments.json. Three differently worded brake-chamber descriptions collapse into one group while every raw wording is retained; an unclassifiable description keeps its own customs wording and a null normalizedLabel instead of being forced into a bucket.",
+  "groups": [
+    {
+      "label": "Brake Chamber",
+      "normalizedLabel": "Brake Chamber",
+      "hsCode": "8708.30",
+      "shipmentCount": 3,
+      "sharePct": 37.5,
+      "totalQuantity": 2250,
+      "quantityUnit": "PCS",
+      "lastShipmentDate": "2025-06-30",
+      "rawDescriptionCount": 3
+    },
+    {
+      "label": "Brake Disc",
+      "normalizedLabel": "Brake Disc",
+      "hsCode": "8708.30",
+      "shipmentCount": 2,
+      "sharePct": 25,
+      "totalQuantity": 200,
+      "quantityUnit": "PCS",
+      "lastShipmentDate": "2025-08-02",
+      "rawDescriptionCount": 1
+    },
+    {
+      "label": "Brake Pad",
+      "normalizedLabel": "Brake Pad",
+      "hsCode": "8708.30",
+      "shipmentCount": 1,
+      "sharePct": 12.5,
+      "totalQuantity": null,
+      "quantityUnit": null,
+      "lastShipmentDate": "2025-03-05",
+      "rawDescriptionCount": 1
+    },
+    {
+      "label": "Miscellaneous consignment as per invoice",
+      "normalizedLabel": null,
+      "hsCode": null,
+      "shipmentCount": 1,
+      "sharePct": 12.5,
+      "totalQuantity": 50,
+      "quantityUnit": "SET",
+      "lastShipmentDate": "2025-05-22",
+      "rawDescriptionCount": 1
+    },
+    {
+      "label": "Aseptic Bag",
+      "normalizedLabel": "Aseptic Bag",
+      "hsCode": "3923.21",
+      "shipmentCount": 1,
+      "sharePct": 12.5,
+      "totalQuantity": 300,
+      "quantityUnit": "PCS",
+      "lastShipmentDate": "2025-07-14",
+      "rawDescriptionCount": 1
+    }
+  ]
+}

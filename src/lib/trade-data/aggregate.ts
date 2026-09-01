@@ -1,9 +1,15 @@
 import { classifyProduct } from "@/lib/normalize/product";
 import type {
+  BuyerRelationship,
   CountryShare,
   Country,
+  CoverageInfo,
   ProductAggregate,
   Shipment,
+  SupplierRelationship,
+  TradeDirection,
+  TradeEntity,
+  TradeSummary,
   TrendPoint,
 } from "./types";
 
@@ -197,4 +203,151 @@ export function distinctCount<T>(items: T[], key: (item: T) => string | null): n
     if (value) set.add(value);
   }
   return set.size;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Relationship and summary builders                                   */
+/*                                                                     */
+/* Extracted from the mock provider so any provider returning          */
+/* shipment-level records gets identical graph construction. When the  */
+/* Volza adapter is mapped it maps payloads to `Shipment[]` and reuses */
+/* everything below, rather than reimplementing aggregation that the   */
+/* contract tests already pin down.                                    */
+/* ------------------------------------------------------------------ */
+
+export function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const list = map.get(k);
+    if (list) list.push(item);
+    else map.set(k, [item]);
+  }
+  return map;
+}
+
+/**
+ * Totals a group's quantities only when the group reports ONE unit.
+ * Adding 500 PCS to 12 SET produces a number that means nothing, so a mixed
+ * group reports null — the UI then renders N/A rather than a false total.
+ */
+export function quantityRollup(shipments: Shipment[]): {
+  totalQuantity: number | null;
+  quantityUnit: string | null;
+} {
+  const units = new Set(shipments.map((s) => s.quantityUnit).filter((u): u is string => Boolean(u)));
+  if (units.size !== 1) return { totalQuantity: null, quantityUnit: null };
+  return {
+    totalQuantity: nullableSum(shipments.map((s) => s.quantity)),
+    quantityUnit: [...units][0],
+  };
+}
+
+function sharePct(part: number, whole: number): number {
+  return whole === 0 ? 0 : Math.round((part / whole) * 10000) / 100;
+}
+
+export type EntityResolver = (id: string) => TradeEntity | null;
+
+/** Company → suppliers edges, with the evidence that produced each edge. */
+export function buildSupplierRelationships(
+  shipments: Shipment[],
+  resolve: EntityResolver,
+): SupplierRelationship[] {
+  const total = shipments.length;
+  const rows: SupplierRelationship[] = [];
+
+  for (const [supplierId, group] of groupBy(shipments, (s) => s.supplier.id)) {
+    const supplier = resolve(supplierId);
+    if (!supplier) continue;
+    rows.push({
+      supplier,
+      shipmentCount: group.length,
+      sharePct: sharePct(group.length, total),
+      firstShipmentDate: shipmentDates.min(group.map((s) => s.shipmentDate)),
+      lastShipmentDate: shipmentDates.max(group.map((s) => s.shipmentDate)),
+      ...quantityRollup(group),
+      totalDeclaredValue: nullableSum(group.map((s) => s.declaredValue)),
+      currency: group.find((s) => s.currency)?.currency ?? null,
+      products: productAggregates(group),
+    });
+  }
+
+  return rows.sort((a, b) => b.shipmentCount - a.shipmentCount);
+}
+
+/** Supplier → buyers edges. The "who else buys from this supplier" query. */
+export function buildBuyerRelationships(
+  shipments: Shipment[],
+  resolve: EntityResolver,
+): BuyerRelationship[] {
+  const total = shipments.length;
+  const rows: BuyerRelationship[] = [];
+
+  for (const [buyerId, group] of groupBy(shipments, (s) => s.buyer.id)) {
+    const buyer = resolve(buyerId);
+    if (!buyer) continue;
+    rows.push({
+      buyer,
+      shipmentCount: group.length,
+      sharePct: sharePct(group.length, total),
+      firstShipmentDate: shipmentDates.min(group.map((s) => s.shipmentDate)),
+      lastShipmentDate: shipmentDates.max(group.map((s) => s.shipmentDate)),
+      ...quantityRollup(group),
+      products: productAggregates(group),
+    });
+  }
+
+  return rows.sort((a, b) => b.shipmentCount - a.shipmentCount);
+}
+
+/** Headline figures for an entity, all derived from the records themselves. */
+export function summarizeShipments(
+  entityId: string,
+  direction: TradeDirection,
+  shipments: Shipment[],
+  coverage: CoverageInfo,
+): TradeSummary {
+  const side = direction === "import" ? "origin" : "destination";
+  const shares = countryShares(shipments, side);
+
+  return {
+    entityId,
+    direction,
+    shipmentCount: shipments.length,
+    counterpartyCount: distinctCount(shipments, (shipment) =>
+      direction === "import" ? shipment.supplier.id : shipment.buyer.id,
+    ),
+    countryCount: shares.length,
+    topCountry: shares[0] ?? null,
+    countryShares: shares,
+    topProducts: productAggregates(shipments).slice(0, 10),
+    firstShipmentDate: shipmentDates.min(shipments.map((s) => s.shipmentDate)),
+    lastShipmentDate: shipmentDates.max(shipments.map((s) => s.shipmentDate)),
+    totalDeclaredValue: nullableSum(shipments.map((s) => s.declaredValue)),
+    currency: shipments.find((s) => s.currency)?.currency ?? null,
+    monthlyTrend: monthlyTrend(shipments),
+    coverage,
+  };
+}
+
+/**
+ * Drop records whose (source, source_shipment_id) pair has already been seen.
+ *
+ * The database enforces this with a unique constraint; adapters need the same
+ * guarantee in memory, because a provider that paginates over a moving result
+ * set can return the same record twice and silently double every count built
+ * from it.
+ */
+export function dedupeShipments(shipments: Shipment[]): Shipment[] {
+  const seen = new Set<string>();
+  const out: Shipment[] = [];
+  for (const shipment of shipments) {
+    const key = `${shipment.provenance.source}::${shipment.provenance.sourceId ?? shipment.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(shipment);
+  }
+  return out;
 }

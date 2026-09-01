@@ -297,16 +297,96 @@ export interface ProductSearchParams extends PageParams {
   dateRange?: DateRange;
 }
 
-/** What a given provider can actually answer. Drives honest empty states. */
-export interface ProviderCapabilities {
-  companyImports: boolean;
-  companyExports: boolean;
-  supplierBuyers: boolean;
-  shipmentLevelRecords: boolean;
+/**
+ * Operation-level capabilities: which questions a provider can answer at all.
+ *
+ * This is the contract that lets the UI distinguish two very different facts:
+ *   - "this provider cannot answer that"  → explain it
+ *   - "there is nothing to show"          → empty state
+ * Neither is ever rendered as a zero or an empty table without explanation.
+ *
+ * A flag may only be true once the operation is implemented AND verified
+ * against the provider's documented contract. Declaring a capability the
+ * adapter cannot honour is the same failure mode as inventing data.
+ */
+export interface TradeDataCapabilities {
+  companySearch: boolean;
+  companyLookup: boolean;
+  importSummary: boolean;
+  exportSummary: boolean;
+  supplierInsights: boolean;
+  buyerInsights: boolean;
+  shipments: boolean;
+  productSearch: boolean;
+  hsCodeSearch: boolean;
+  companyContacts: boolean;
+  countryFilters: boolean;
+}
+
+export type TradeDataCapability = keyof TradeDataCapabilities;
+
+/**
+ * Field-level availability, separate from operations on purpose.
+ *
+ * A provider can support `shipments` while never disclosing declared values.
+ * Without this split the UI cannot tell "this shipment had no value recorded"
+ * from "this provider never discloses values", and both would collapse into
+ * an unexplained N/A.
+ */
+export interface FieldAvailability {
   quantities: boolean;
   declaredValues: boolean;
   ports: boolean;
   hsCodes: boolean;
   taxIdentifiers: boolean;
-  productDiscovery: boolean;
+  contactDetails: boolean;
+  shipmentLevelRecords: boolean;
+}
+
+export interface ProviderCapabilities {
+  operations: TradeDataCapabilities;
+  fields: FieldAvailability;
+}
+
+/**
+ * A credential the provider needs, described without ever carrying its value.
+ * `present` is derived from environment inspection; the value is never read
+ * into this object, never logged and never sent to the browser.
+ */
+export interface CredentialRequirement {
+  envVar: string;
+  required: boolean;
+  present: boolean;
+  description: string;
+}
+
+export type ProviderReachability = "unknown" | "ok" | "failing" | "not_configured";
+
+/**
+ * Operational health of a provider, safe to render in a diagnostics UI.
+ *
+ * Deliberately contains no secrets: credentials appear as names plus a
+ * present/absent flag, and error messages come from the typed error mapping
+ * rather than raw provider output.
+ */
+export interface ProviderStatus {
+  id: string;
+  label: string;
+  isDemo: boolean;
+  /** True when every required credential is present and the adapter builds. */
+  configured: boolean;
+  credentials: CredentialRequirement[];
+  capabilities: ProviderCapabilities;
+  /** Null when the provider could not be constructed or coverage failed. */
+  coverage: CoverageInfo | null;
+  reachability: ProviderReachability;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  /** Typed code plus safe copy. Never raw provider output. */
+  lastError: { code: string; message: string } | null;
+  /** Requests observed in this process since boot. */
+  requestCount: number;
+  cacheHitCount: number;
+  /** Notes explaining why a capability is off, e.g. "mapping not implemented". */
+  notes: string[];
 }

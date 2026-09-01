@@ -18,13 +18,22 @@ const publicSchema = z.object({
 const serverSchema = z.object({
   TRADE_DATA_PROVIDER: z.enum(["mock", "volza", "tradeatlas"]).default("mock"),
   TRADE_DATA_CACHE_TTL_MS: z.coerce.number().int().positive().optional(),
-  TRADE_DATA_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  TRADE_PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   TRADE_DATA_COST_PER_RECORD: z.coerce.number().nonnegative().optional(),
+  /**
+   * Raw provider response capture, for adapter development only. Off by
+   * default; never enable it casually in production. See lib/trade-data/debug.ts.
+   */
+  TRADE_PROVIDER_DEBUG: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   VOLZA_API_KEY: z.string().min(1).optional(),
   VOLZA_API_BASE_URL: z.string().url().optional(),
   TRADEATLAS_API_KEY: z.string().min(1).optional(),
-  TRADEATLAS_API_SECRET: z.string().min(1).optional(),
+  // No TRADEATLAS_API_SECRET: TradeAtlas publishes no auth contract, so
+  // assuming a key/secret pair would be inventing provider behaviour.
   TRADEATLAS_API_BASE_URL: z.string().url().optional(),
 });
 

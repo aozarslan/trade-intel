@@ -18,18 +18,21 @@ export class ProviderError extends Error {
   readonly provider: string;
   /** Seconds to wait before retrying, when the provider reports one. */
   readonly retryAfter: number | null;
+  /** HTTP status when the failure reached transport. Null otherwise. */
+  readonly httpStatus: number | null;
 
   constructor(
     code: ProviderErrorCode,
     provider: string,
     message: string,
-    options: { cause?: unknown; retryAfter?: number | null } = {},
+    options: { cause?: unknown; retryAfter?: number | null; httpStatus?: number | null } = {},
   ) {
     super(message, { cause: options.cause });
     this.name = "ProviderError";
     this.code = code;
     this.provider = provider;
     this.retryAfter = options.retryAfter ?? null;
+    this.httpStatus = options.httpStatus ?? null;
   }
 
   static notConfigured(provider: string, missing: string[]): ProviderError {
@@ -40,11 +43,13 @@ export class ProviderError extends Error {
     );
   }
 
-  static notSupported(provider: string, operation: string): ProviderError {
+  static notSupported(provider: string, operation: string, reason?: string): ProviderError {
     return new ProviderError(
       "not_supported",
       provider,
-      `Provider "${provider}" does not support "${operation}".`,
+      reason
+        ? `Provider "${provider}" does not support "${operation}": ${reason}`
+        : `Provider "${provider}" does not support "${operation}".`,
     );
   }
 }

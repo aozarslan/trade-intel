@@ -41,12 +41,22 @@ The underlying relationships are correct and queryable in both directions
 is intentionally not built yet — it is a presentation of data that already
 exists, not a prerequisite for it.
 
-## Phase 4 — Real provider 🟡 Scaffolded
+## Phase 4 — Real provider readiness 🟡 Ready, not integrated
+
+Readiness work is complete; the integration itself is blocked on provider data.
 
 - [x] Volza and TradeAtlas adapters: credentials, transport, error mapping
+- [x] Capability model (operations + field availability) with two-way enforcement
+- [x] `getProviderStatus()` health reporting and `/settings/diagnostics`
+- [x] Auditable request log: operation, duration, status code, records, cache, error
+- [x] Opt-in redacted raw response capture (`TRADE_PROVIDER_DEBUG`)
+- [x] Provider-agnostic contract suite, run by all three providers
+- [x] Hand-computed aggregation fixtures independent of any provider
+- [x] Kolaş Motor workflow test (structural assertions only, live-gated)
 - [x] Validation harness (`npm run validate:provider`)
-- [ ] Volza response mapping (needs real payloads to verify against)
-- [ ] TradeAtlas response mapping
+- [x] Provider comparison documented against official sources only
+- [ ] Volza response mapping — **blocked on real payloads**
+- [ ] TradeAtlas response mapping — **blocked on vendor documentation**
 - [ ] Validation against Kolaş Motor A.Ş. with live credentials
 - [ ] Persist provider results into Postgres
 
@@ -88,7 +98,8 @@ Schema support for all of this exists; no evaluation or billing logic does.
 
 | Gap | Why |
 | --- | --- |
-| Volza/TradeAtlas response mapping | Requires real payloads; guessing would produce plausible wrong data |
+| Volza response mapping | Requires real payloads; guessing field names would produce plausible wrong data |
+| TradeAtlas response mapping | No public API contract at all — base URL, auth scheme and endpoints all unknown |
 | Auth UI | Supabase optional in dev; login flow is Phase 7 |
 | Postgres persistence of provider results | Provider reads are cached in-process; DB write-through is Phase 4 |
 | Graph visualization | Relationships correct first, picture second |

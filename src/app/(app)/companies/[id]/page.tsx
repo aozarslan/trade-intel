@@ -124,7 +124,9 @@ export default async function CompanyPage({
           <Detail
             label="Tax identifier"
             value={
-              capabilities.taxIdentifiers ? orNotAvailable(company.taxIdentifier) : "Not exposed by provider"
+              capabilities.fields.taxIdentifiers
+                  ? orNotAvailable(company.taxIdentifier)
+                  : "Not exposed by provider"
             }
           />
           <div>
@@ -206,7 +208,7 @@ export default async function CompanyPage({
             <Row
               label="Declared value"
               value={
-                capabilities.declaredValues
+                capabilities.fields.declaredValues
                   ? formatMoney(summary?.totalDeclaredValue, summary?.currency)
                   : "Not exposed by provider"
               }
